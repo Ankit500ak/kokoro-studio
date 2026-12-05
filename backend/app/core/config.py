@@ -8,9 +8,14 @@ from typing import List
 
 class Settings(BaseSettings):
     # Resolve the backend .env from this file, so startup works from any cwd.
+    # extra="ignore": the same .env is shared with telegram_bot.py, whose
+    # variables (BACKEND_URL, HORROR_VOICE_*, DEFAULT_VIDEO_FOLDERS) are
+    # not Settings fields - forbidding extras would crash startup on the
+    # documented copy-.env.example setup.
     model_config = {
         "env_file": Path(__file__).resolve().parents[2] / ".env",
         "env_file_encoding": "utf-8",
+        "extra": "ignore",
     }
 
     # development | test | production. Production turns on the fail-fast
