@@ -10,10 +10,15 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    # name/status map to NOT NULL columns. They are typed as plain str
+    # (not Optional) so an explicit JSON null fails validation with a
+    # 422 instead of being applied by the endpoint and dying on the
+    # NOT NULL constraint as a 500. Omitting the field still works:
+    # the endpoint applies model_dump(exclude_unset=True).
+    name: str = Field(None, min_length=1, max_length=200)
     title: Optional[str] = Field(None, max_length=500)
     script_text: Optional[str] = None
-    status: Optional[str] = Field(None, pattern=r"^(draft|active|completed|archived)$")
+    status: str = Field(None, pattern=r"^(draft|active|completed|archived)$")
 
 
 class ProjectResponse(BaseModel):
