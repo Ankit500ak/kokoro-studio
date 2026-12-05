@@ -84,7 +84,7 @@ async def create_template(req: TemplateCreate, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         log.exception("Failed to create template")
-        raise HTTPException(status_code=500, detail=f"Failed to create template: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create template")
     return _template_to_response(template)
 
 
@@ -139,7 +139,7 @@ async def update_template(template_id: str, req: TemplateUpdate, db: Session = D
     except Exception as e:
         db.rollback()
         log.exception("Failed to update template")
-        raise HTTPException(status_code=500, detail=f"Update failed: {e}")
+        raise HTTPException(status_code=500, detail="Update failed")
     return _template_to_response(template)
 
 
@@ -157,5 +157,5 @@ async def delete_template(template_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         log.exception("Failed to delete template")
-        raise HTTPException(status_code=500, detail=f"Delete failed: {e}")
+        raise HTTPException(status_code=500, detail="Delete failed")
     return {"deleted": True}

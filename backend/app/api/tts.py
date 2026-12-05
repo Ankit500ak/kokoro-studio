@@ -107,7 +107,7 @@ async def analyze_emotions(req: AnalyzeRequest):
         }
     except Exception as e:
         log.exception("Emotion analysis failed")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Emotion analysis failed")
 
 
 @router.post("/tts/preview", response_model=PreviewResponse)
@@ -128,7 +128,7 @@ async def generate_preview(req: PreviewRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         log.exception("Preview generation failed")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Preview generation failed")
 
 
 def split_text_into_chunks(text: str, max_words: int = 800) -> list[str]:
@@ -318,7 +318,7 @@ async def generate_tts(req: TTSRequest, db: Session = Depends(get_db)):
                 os.remove(filepath)
             except OSError:
                 pass
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="TTS generation failed")
 
 
 @router.get("/audio/{filename}")
