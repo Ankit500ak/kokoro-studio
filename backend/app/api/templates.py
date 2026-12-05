@@ -95,12 +95,19 @@ async def get_default_template(db: Session = Depends(get_db)):
     if existing:
         return _template_to_response(existing)
 
-    # Return a virtual default template without creating a DB record
+    # Return a virtual default template without creating a DB record.
+    # The display fields must match the Template model defaults (and the
+    # DEFAULT_TEMPLATE_CONFIG canvas above) - omitting them made this
+    # endpoint fail response validation with a 500 on a fresh database.
     return TemplateResponse(
         id="default",
         name="Yellow Story",
         version=1,
         description="Default template with yellow title and captions",
+        aspect_ratio="9:16",
+        resolution_width=DEFAULT_TEMPLATE_CONFIG["canvas"]["width"],
+        resolution_height=DEFAULT_TEMPLATE_CONFIG["canvas"]["height"],
+        fps=DEFAULT_TEMPLATE_CONFIG["canvas"]["fps"],
         config=DEFAULT_TEMPLATE_CONFIG,
         is_default=True,
     )
