@@ -168,6 +168,17 @@ async def upload_video(file: UploadFile = File(...), db: Session = Depends(get_d
         fps = None
         codec = None
 
+        # The Content-Type header is client-supplied and proves
+        # nothing: a text file uploaded as "video/mp4" used to be
+        # accepted, listed as ready and served back as video/mp4.
+        # The ffprobe result is the ground truth — no video stream
+        # means it is not a video.
+        if video_stream is None:
+            raise HTTPException(
+                status_code=400,
+                detail="File is not a valid video (no video stream found)",
+            )
+
         if video_stream:
             width = video_stream.get("width")
             height = video_stream.get("height")
@@ -209,6 +220,13 @@ async def upload_video(file: UploadFile = File(...), db: Session = Depends(get_d
         db.commit()
 
         return VideoAssetResponse.model_validate(asset)
+    except HTTPException:
+        if filepath.exists():
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
+        raise
     except Exception as e:
         db.rollback()
         if filepath.exists():

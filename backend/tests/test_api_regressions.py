@@ -218,24 +218,43 @@ def test_direct_upload_malformed_tags_returns_400(client):
 # ── media upload size cap (streaming) ───────────────────────
 
 
-def test_media_upload_enforces_size_cap_and_accepts_small_files(client, monkeypatch):
+def test_media_upload_enforces_size_cap_and_accepts_small_files(client, tmp_path, monkeypatch):
     from app.api import media as media_module
 
-    monkeypatch.setattr(media_module, "MAX_UPLOAD_SIZE", 1024)
+    monkeypatch.setattr(media_module, "MAX_UPLOAD_SIZE", 64 * 1024)
     http, _ = client
 
     big = http.post(
         "/api/media/upload",
-        files={"file": ("big.mp4", b"\x00" * 2048, "video/mp4")},
+        files={"file": ("big.mp4", b"\x00" * (128 * 1024), "video/mp4")},
     )
     assert big.status_code == 413, big.text
 
+    # The accepted file must be a real video: uploads are now verified
+    # against ffprobe (see test_robustness.py), so generate one.
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not available")
+    tiny = tmp_path / "tiny.mp4"
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", "color=c=black:s=64x64:d=0.2",
+            "-pix_fmt", "yuv420p", str(tiny),
+        ],
+        capture_output=True, timeout=30,
+    )
+    assert proc.returncode == 0
+    payload = tiny.read_bytes()
+
     small = http.post(
         "/api/media/upload",
-        files={"file": ("small.mp4", b"\x00" * 512, "video/mp4")},
+        files={"file": ("small.mp4", payload, "video/mp4")},
     )
     assert small.status_code == 200, small.text
-    assert small.json()["file_size"] == 512
+    assert small.json()["file_size"] == len(payload)
 
 
 # ── chunked TTS path coverage (synthesis stubbed) ───────────

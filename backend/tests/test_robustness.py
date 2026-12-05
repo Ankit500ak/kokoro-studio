@@ -89,6 +89,59 @@ def test_patch_project_nullable_field_can_still_be_cleared(client):
     assert res.json()["title"] is None
 
 
+# ── media upload must verify the content is really a video ──
+# Reproduced: a plain text file uploaded as "evil.mp4" with a
+# video/mp4 Content-Type was accepted (200), listed as a ready asset
+# and served back as video/mp4. The endpoint ffprobes every upload
+# but ignored the probe result; validation rested entirely on the
+# client-supplied Content-Type header.
+
+
+def _tiny_mp4_bytes(tmp_path):
+    """Generate a real (tiny) mp4 with ffmpeg; skip if unavailable."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not available")
+    out = tmp_path / "tiny.mp4"
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", "color=c=black:s=64x64:d=0.2",
+            "-pix_fmt", "yuv420p", str(out),
+        ],
+        capture_output=True, timeout=30,
+    )
+    assert proc.returncode == 0
+    return out.read_bytes()
+
+
+def test_media_upload_rejects_non_video_content(client, tmp_path):
+    http, TestingSession = client
+    res = http.post(
+        "/api/media/upload",
+        files={"file": ("evil.mp4", b"this is not a video at all", "video/mp4")},
+    )
+    assert res.status_code == 400, res.text
+
+    listing = http.get("/api/media/")
+    assert listing.json()["total"] == 0
+
+
+def test_media_upload_accepts_real_video(client, tmp_path):
+    http, TestingSession = client
+    payload = _tiny_mp4_bytes(tmp_path)
+    res = http.post(
+        "/api/media/upload",
+        files={"file": ("clip.mp4", payload, "video/mp4")},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["width"] == 64
+    assert body["file_size"] == len(payload)
+
+
 def test_patch_project_normal_update_still_works(client):
     http, TestingSession = client
     _seed_project(TestingSession)
