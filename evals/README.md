@@ -1,10 +1,44 @@
 # Evals
 
-A small, committed evaluation harness for Kokoro Studio's TTS text
-pipeline. It exists so that "the narration sounds better now" can be
-checked against numbers in git history instead of impressions.
+Small, committed evaluation harnesses for Kokoro Studio. They exist
+so that "it works better now" can be checked against numbers in git
+history instead of impressions. There are two harnesses:
 
-## What it measures
+| Harness | Command | Measures |
+|---|---|---|
+| Text normalisation | `python -m evals.run_evals` | The deterministic TTS-prep stage (below) |
+| Story Forge pipeline | `python -m evals.story_evals` | The LLM story pipeline end to end (further below) |
+
+## Story Forge pipeline eval (`story_evals.py`)
+
+Runs `StoryForgePipeline.run_full_pipeline` end to end on fixed cases
+and checks the pipeline's own output contract: every expected stage
+completes, a final script exists, `word_count` agrees with the
+script, the word count sits inside the pipeline's duration envelope,
+`estimated_duration` is consistent, a cold-open hook is selected, the
+publish pack has titles, and the script came from the generation path
+rather than the undersized-draft safety fallback.
+
+**Modes — read before quoting any number from `STORY_RESULTS.md`:**
+
+- **STUB mode** (default, no `GEMINI_API_KEY`): the LLM is a
+  deterministic stub returning schema-valid canned payloads and a
+  fixed story of the requested length. Results measure *pipeline
+  contract compliance only* — never model story quality. The
+  pipeline-reported `quality_score` in this mode is the stub's canned
+  value and is labelled as such in the output. Stub mode also checks
+  determinism (two runs, byte-identical scripts).
+- **LIVE mode** (`GEMINI_API_KEY` set in the environment or
+  `backend/.env`): the real Gemini client runs the same checks
+  against genuine model output — a smoke test, not a quality
+  benchmark; determinism is skipped.
+
+The theme tracker is neutralised during runs, so the harness is
+re-runnable and never marks themes as used. Results land in
+`evals/STORY_RESULTS.md`; the command exits non-zero on any failed
+check.
+
+## Text normalisation eval (`run_evals.py`)
 
 The deterministic TTS-prep stage — `app.services.kokoro_service._normalize_numbers`,
 which turns digits into spoken words before synthesis:
