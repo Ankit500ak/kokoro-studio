@@ -320,9 +320,6 @@ def _normalize_numbers(text: str) -> str:
                 return f"{_number_to_words(first_two)} {_number_to_words(last_two)}"
         return _number_to_words(year)
 
-    def replace_year(match):
-        return _year_to_words(int(match.group(0)))
-
     def replace_year_in_context(match):
         # Group 1 is the context that marks the number as a year
         # ("in 2024", "since 1999", "June 2024"); re-emit it verbatim
