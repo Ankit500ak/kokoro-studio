@@ -23,6 +23,12 @@ class MetadataPreviewRequest(BaseModel):
     title_override: Optional[str] = None
 
 
+class ThumbnailGenerateRequest(BaseModel):
+    render_output_id: str
+    title: str
+    niche: str = "psychology"
+
+
 class YouTubeUploadResponse(BaseModel):
     id: str
     video_id: Optional[str] = None

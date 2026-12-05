@@ -33,6 +33,7 @@ from ..schemas.youtube import (
     YouTubeUploadListResponse,
     MetadataPreviewRequest,
     MetadataPreviewResponse,
+    ThumbnailGenerateRequest,
     YouTubeAuthResponse,
     YouTubeStatusResponse,
     DirectUploadRequest,
@@ -318,11 +319,24 @@ async def preview_metadata(req: MetadataPreviewRequest):
 
 @router.post("/thumbnail/generate")
 async def generate_thumbnail_endpoint(
-    render_output_id: str,
-    title: str,
+    render_output_id: str | None = None,
+    title: str | None = None,
     niche: str = "psychology",
+    body: ThumbnailGenerateRequest | None = None,
     db: Session = Depends(get_db),
 ):
+    # The frontend client posts a JSON body; direct API callers may use
+    # query params. Accept both - previously only query params were
+    # declared, so the shipped client always failed with 422.
+    if body is not None:
+        render_output_id = body.render_output_id
+        title = body.title
+        niche = body.niche
+    if not render_output_id or not title:
+        raise HTTPException(
+            status_code=400,
+            detail="render_output_id and title are required (JSON body or query params)",
+        )
     output = db.query(RenderOutput).filter(RenderOutput.id == render_output_id).first()
     if not output:
         raise HTTPException(status_code=404, detail="Render output not found")
@@ -543,7 +557,26 @@ async def direct_upload_video(
     else:
         final_title = title or os.path.splitext(video.filename)[0]
         final_description = description or ""
-        final_tags = json.loads(tags) if tags else []
+        if tags:
+            try:
+                parsed_tags = json.loads(tags)
+            except (json.JSONDecodeError, TypeError):
+                os.remove(temp_path)
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid tags: expected a JSON array of strings",
+                )
+            if not isinstance(parsed_tags, list) or not all(
+                isinstance(t, str) for t in parsed_tags
+            ):
+                os.remove(temp_path)
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid tags: expected a JSON array of strings",
+                )
+            final_tags = parsed_tags
+        else:
+            final_tags = []
 
     thumb_path = str(upload_dir / f"{job_id}_yt_thumb.jpg")
     generate_thumbnail(temp_path, final_title, niche, thumb_path)

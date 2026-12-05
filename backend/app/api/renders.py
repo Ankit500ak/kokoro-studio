@@ -145,8 +145,14 @@ async def retry_render_job(job_id: str, background_tasks: BackgroundTasks, db: S
     if not job:
         raise HTTPException(status_code=404, detail="Render job not found")
 
-    if job.status not in ("failed", "completed", "queued", "rendering"):
-        raise HTTPException(status_code=400, detail="Job cannot be retried in current status")
+    # Only finished jobs may be retried. A job that is still queued or
+    # rendering already has a render dispatched; retrying it started a
+    # second concurrent render writing the same output files.
+    if job.status not in ("failed", "completed"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Job cannot be retried while it is {job.status}",
+        )
 
     job.status = "queued"
     job.progress = 0

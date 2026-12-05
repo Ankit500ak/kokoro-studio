@@ -1,9 +1,13 @@
 ﻿import { API_BASE } from '../lib/api'
 import { fetchWithTimeout } from '../lib/fetch'
 
-// Each backend endpoint runs 2 pipeline stages. Backend allows STORY_STAGE_TIMEOUT
-//(240s) per stage, so the client must wait longer than that before aborting.
-const STAGE_TIMEOUT = 540000
+// Each backend endpoint runs 2 pipeline stages, and each stage may take
+// up to STORY_STAGE_TIMEOUT (360s) server-side, so an endpoint can
+// legitimately take ~720s. The client timeout must exceed that worst
+// case or long generations abort client-side while the backend is
+// still working. (Was 540s with a stale comment citing a 240s stage
+// timeout - shorter than the real worst case.)
+const STAGE_TIMEOUT = 780000
 
 export interface StoryClassification {
   category: string
