@@ -30,10 +30,11 @@ jobs:
         run: |
           pip install -r backend/requirements.txt
           pip install pytest
-                - name: Install ffmpeg
-                run: |
-                sudo apt-get update
-                sudo apt-get install -y ffmpeg
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - name: Byte-compile backend and evals
         run: python -m compileall -q backend evals
