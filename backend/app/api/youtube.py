@@ -33,6 +33,7 @@ from ..schemas.youtube import (
     YouTubeUploadListResponse,
     MetadataPreviewRequest,
     MetadataPreviewResponse,
+    ThumbnailGenerateRequest,
     YouTubeAuthResponse,
     YouTubeStatusResponse,
     DirectUploadRequest,
@@ -318,11 +319,24 @@ async def preview_metadata(req: MetadataPreviewRequest):
 
 @router.post("/thumbnail/generate")
 async def generate_thumbnail_endpoint(
-    render_output_id: str,
-    title: str,
+    render_output_id: str | None = None,
+    title: str | None = None,
     niche: str = "psychology",
+    body: ThumbnailGenerateRequest | None = None,
     db: Session = Depends(get_db),
 ):
+    # The frontend client posts a JSON body; direct API callers may use
+    # query params. Accept both - previously only query params were
+    # declared, so the shipped client always failed with 422.
+    if body is not None:
+        render_output_id = body.render_output_id
+        title = body.title
+        niche = body.niche
+    if not render_output_id or not title:
+        raise HTTPException(
+            status_code=400,
+            detail="render_output_id and title are required (JSON body or query params)",
+        )
     output = db.query(RenderOutput).filter(RenderOutput.id == render_output_id).first()
     if not output:
         raise HTTPException(status_code=404, detail="Render output not found")
