@@ -250,7 +250,8 @@ Base URL `http://localhost:8000` · interactive docs at `/api/docs`
 
 | Group | Prefix | Endpoints |
 |---|---|---|
-| TTS | `/api/tts` | `POST /generate`, `POST /preview`, `POST /analyze`, `GET /voices`, `GET /tone-presets`, `GET /tuning/{voice}` |
+| TTS | `/api/tts` | `POST /generate`, `POST /preview`, `POST /analyze` |
+| Voices & tuning | `/api` | `GET /voices`, `GET /voices/{voice_id}`, `GET /tone-presets`, `GET /tuning/{voice_id}`, `GET /audio/{filename}`, `POST /think` |
 | Health | `/api` | `GET /health` (liveness), `GET /readiness` (TTS pipeline loaded) |
 | Story Forge | `/api/forge` | `POST /start`, `POST /generate-draft/{id}`, `POST /retention-pass/{id}`, `POST /quality-score/{id}`, `POST /run-all` |
 | Media | `/api/media` | `GET /`, `GET /folders`, `POST /upload`, `POST /scan`, `GET /{id}/thumbnail` |
