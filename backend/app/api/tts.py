@@ -1,7 +1,7 @@
 import logging
 import json
 from fastapi import APIRouter, HTTPException, Query, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from ..schemas.tts import TTSRequest, TTSResponse, PreviewRequest, PreviewResponse
@@ -27,11 +27,28 @@ class AnalyzeRequest(BaseModel):
 
 @router.get("/health")
 async def health_check():
+    """Liveness probe: the API process is up.
+
+    Never loads the TTS pipelines (that made the first probe block for
+    minutes); pipeline state is reported passively. Use /readiness to
+    gate traffic on synthesis capability.
+    """
     status = kokoro_service.is_healthy()
     return {
-        "status": "ok" if status["kokoro"] else "degraded",
+        "status": "ok",
         **status
     }
+
+
+@router.get("/readiness")
+async def readiness_check():
+    """Readiness probe: 200 once at least one Kokoro pipeline is loaded
+    (the service can synthesize), 503 until then. Never loads anything -
+    pipelines load lazily on the first synthesis request."""
+    status = kokoro_service.is_healthy()
+    if status["kokoro"]:
+        return {"ready": True, **status}
+    return JSONResponse(status_code=503, content={"ready": False, **status})
 
 
 @router.get("/voices")
