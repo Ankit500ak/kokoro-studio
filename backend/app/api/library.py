@@ -8,6 +8,7 @@ import os
 
 from ..core.database import get_db
 from ..core.models import GeneratedAudio
+from ..core.paths import contained_join
 from ..core.config import settings
 from ..schemas.library import (
     AudioItem, AudioListResponse, AudioDeleteResponse, AudioStatsResponse
@@ -91,7 +92,11 @@ async def get_audio_file(audio_id: str, db: Session = Depends(get_db)):
     if not item:
         raise HTTPException(status_code=404, detail="Audio not found")
 
-    filepath = settings.AUDIO_DIR / item.filename
+    # The stored filename is never trusted raw: it must resolve to a
+    # path genuinely inside AUDIO_DIR (issue #7).
+    filepath = contained_join(settings.AUDIO_DIR, item.filename)
+    if filepath is None:
+        raise HTTPException(status_code=403, detail="Access denied")
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="Audio file not found on disk")
 
@@ -104,7 +109,7 @@ async def delete_audio(audio_id: str, db: Session = Depends(get_db)):
     if not item:
         raise HTTPException(status_code=404, detail="Audio not found")
 
-    filepath = settings.AUDIO_DIR / item.filename
+    filepath = contained_join(settings.AUDIO_DIR, item.filename)
 
     try:
         db.delete(item)
@@ -114,8 +119,12 @@ async def delete_audio(audio_id: str, db: Session = Depends(get_db)):
         log.exception("Failed to delete audio from DB")
         raise HTTPException(status_code=500, detail="Delete failed")
 
-    # File cleanup after successful DB commit
-    if filepath.exists():
+    # File cleanup after successful DB commit — only for paths that
+    # genuinely live inside AUDIO_DIR; a stored filename pointing
+    # outside it must never cause a deletion elsewhere (issue #7).
+    if filepath is None:
+        log.warning(f"Stored filename for audio {audio_id} escapes AUDIO_DIR; skipping file removal")
+    elif filepath.exists():
         try:
             os.remove(filepath)
         except OSError as e:

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from ..core.database import get_db, SessionLocal
 from ..core.models import RenderJob, RenderOutput, GeneratedAudio
+from ..core.paths import contained_join
 from ..core.config import settings
 from ..schemas.render import RenderJobCreate, RenderJobResponse, RenderJobListResponse, RenderOutputResponse
 
@@ -105,18 +106,17 @@ async def get_render_file(job_id: str, db: Session = Depends(get_db)):
     if not output or not output.video_filename:
         raise HTTPException(status_code=404, detail="Render output not found")
 
-    # Check in subdirectory first (renders/{job_id}/{filename}), then root (renders/{filename})
-    filepath_subdir = settings.RENDER_DIR / job_id / output.video_filename
-    filepath_root = settings.RENDER_DIR / output.video_filename
-    
-    real_render = settings.RENDER_DIR.resolve()
-    
-    if filepath_subdir.exists() and str(filepath_subdir.resolve()).startswith(str(real_render)):
-        return FileResponse(filepath_subdir, media_type="video/mp4", filename=output.video_filename)
-    elif filepath_root.exists() and str(filepath_root.resolve()).startswith(str(real_render)):
-        return FileResponse(filepath_root, media_type="video/mp4", filename=output.video_filename)
-    else:
-        raise HTTPException(status_code=404, detail="Video file not found")
+    # Check in subdirectory first (renders/{job_id}/{filename}), then root
+    # (renders/{filename}). Stored filenames are never trusted raw: each
+    # candidate must genuinely resolve inside RENDER_DIR (issue #7 — the
+    # old startswith prefix check passed sibling dirs like renders_evil).
+    for candidate in (
+        contained_join(settings.RENDER_DIR, job_id, output.video_filename),
+        contained_join(settings.RENDER_DIR, output.video_filename),
+    ):
+        if candidate is not None and candidate.exists():
+            return FileResponse(candidate, media_type="video/mp4", filename=output.video_filename)
+    raise HTTPException(status_code=404, detail="Video file not found")
 
 
 @router.get("/{job_id}/thumbnail")
@@ -125,18 +125,15 @@ async def get_render_thumbnail(job_id: str, db: Session = Depends(get_db)):
     if not output or not output.thumbnail_filename:
         raise HTTPException(status_code=404, detail="Thumbnail not found")
 
-    # Check in subdirectory first, then root
-    filepath_subdir = settings.RENDER_DIR / job_id / output.thumbnail_filename
-    filepath_root = settings.RENDER_DIR / output.thumbnail_filename
-    
-    real_render = settings.RENDER_DIR.resolve()
-    
-    if filepath_subdir.exists() and str(filepath_subdir.resolve()).startswith(str(real_render)):
-        return FileResponse(filepath_subdir, media_type="image/jpeg")
-    elif filepath_root.exists() and str(filepath_root.resolve()).startswith(str(real_render)):
-        return FileResponse(filepath_root, media_type="image/jpeg")
-    else:
-        raise HTTPException(status_code=404, detail="Thumbnail file not found")
+    # Check in subdirectory first, then root — same containment rule as
+    # the video file above (issue #7).
+    for candidate in (
+        contained_join(settings.RENDER_DIR, job_id, output.thumbnail_filename),
+        contained_join(settings.RENDER_DIR, output.thumbnail_filename),
+    ):
+        if candidate is not None and candidate.exists():
+            return FileResponse(candidate, media_type="image/jpeg")
+    raise HTTPException(status_code=404, detail="Thumbnail file not found")
 
 
 @router.post("/{job_id}/retry", response_model=RenderJobResponse)
@@ -186,22 +183,18 @@ async def delete_render_job(job_id: str, db: Session = Depends(get_db)):
 
     output = db.query(RenderOutput).filter(RenderOutput.render_job_id == job_id).first()
     if output:
-        if output.video_filename:
-            # Check root
-            filepath = settings.RENDER_DIR / output.video_filename
-            if filepath.exists():
-                files_to_delete.append(filepath)
-            # Check subdirectory
-            filepath_sub = settings.RENDER_DIR / job_id / output.video_filename
-            if filepath_sub.exists():
-                files_to_delete.append(filepath_sub)
-        if output.thumbnail_filename:
-            thumb_path = settings.RENDER_DIR / output.thumbnail_filename
-            if thumb_path.exists():
-                files_to_delete.append(thumb_path)
-            thumb_sub = settings.RENDER_DIR / job_id / output.thumbnail_filename
-            if thumb_sub.exists():
-                files_to_delete.append(thumb_sub)
+        # Only paths genuinely inside RENDER_DIR may be collected for
+        # deletion; stored filenames pointing outside it are skipped
+        # (issue #7).
+        for stored in (output.video_filename, output.thumbnail_filename):
+            if not stored:
+                continue
+            for candidate in (
+                contained_join(settings.RENDER_DIR, stored),
+                contained_join(settings.RENDER_DIR, job_id, stored),
+            ):
+                if candidate is not None and candidate.exists():
+                    files_to_delete.append(candidate)
         db.delete(output)
 
     ass_path = settings.RENDER_DIR / f"{job_id}.ass"

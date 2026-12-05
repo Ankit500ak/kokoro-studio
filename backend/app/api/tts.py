@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from ..schemas.tts import TTSRequest, TTSResponse, PreviewRequest, PreviewResponse
 from ..services.kokoro_service import kokoro_service, get_sentence_emotions, preprocess_text
 from ..core.config import settings
+from ..core.paths import is_within
 from ..core.database import get_db
 from ..core.models import GeneratedAudio
 from typing import Optional
@@ -334,7 +335,7 @@ async def get_audio(filename: str):
     real_previews = settings.PREVIEWS_DIR.resolve()
     real_path = filepath.resolve()
 
-    if not (str(real_path).startswith(str(real_audio)) or str(real_path).startswith(str(real_previews))):
+    if not (is_within(real_path, real_audio) or is_within(real_path, real_previews)):
         raise HTTPException(status_code=403, detail="Access denied")
 
     return FileResponse(filepath, media_type="audio/wav")

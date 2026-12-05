@@ -11,6 +11,7 @@ import asyncio
 
 from ..core.database import get_db
 from ..core.models import VideoAsset
+from ..core.paths import contained_join, is_within
 from ..core.config import settings
 from ..schemas.video import VideoAssetResponse, VideoAssetListResponse, VideoAssetUpdate
 
@@ -56,7 +57,10 @@ def resolve_asset_file(asset) -> Optional[str]:
             real_path = candidate.resolve()
         except OSError:
             continue
-        if candidate.is_file() and str(real_path).startswith(str(real_media)):
+        # Real containment, not a string prefix match: a sibling dir
+        # like media_evil shares the MEDIA_DIR prefix but is outside
+        # it (issue #7).
+        if candidate.is_file() and is_within(real_path, real_media):
             return str(candidate)
     return None
 
@@ -313,8 +317,10 @@ async def delete_video_asset(asset_id: str, db: Session = Depends(get_db)):
         log.exception("Failed to delete video asset from DB")
         raise HTTPException(status_code=500, detail="Delete failed")
 
-    filepath = settings.MEDIA_DIR / asset.filename
-    if filepath.exists():
+    # Only remove the file when the stored filename genuinely lives
+    # inside MEDIA_DIR (issue #7).
+    filepath = contained_join(settings.MEDIA_DIR, asset.filename)
+    if filepath is not None and filepath.exists():
         try:
             os.remove(filepath)
         except OSError as e:

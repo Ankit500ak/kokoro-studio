@@ -7,6 +7,7 @@ import uuid
 
 from ..core.database import get_db
 from ..core.models import Project, GeneratedAudio, RenderJob, RenderOutput
+from ..core.paths import contained_join
 from ..core.config import settings
 from ..schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse, ProjectListResponse
 
@@ -78,11 +79,13 @@ async def delete_project(project_id: str, db: Session = Depends(get_db)):
     # Collect files to delete after DB commit
     files_to_delete = []
 
-    # Find audio files
+    # Find audio files — only paths genuinely inside AUDIO_DIR are
+    # collected; stored filenames pointing outside it are skipped
+    # (issue #7).
     audio_files = db.query(GeneratedAudio).filter(GeneratedAudio.project_id == project_id).all()
     for audio in audio_files:
-        filepath = settings.AUDIO_DIR / audio.filename
-        if filepath.exists():
+        filepath = contained_join(settings.AUDIO_DIR, audio.filename)
+        if filepath is not None and filepath.exists():
             files_to_delete.append(filepath)
 
     # Find render outputs (video + thumbnail files)
@@ -90,21 +93,15 @@ async def delete_project(project_id: str, db: Session = Depends(get_db)):
     for job in render_jobs:
         output = db.query(RenderOutput).filter(RenderOutput.render_job_id == job.id).first()
         if output:
-            if output.video_filename:
-                vpath = settings.RENDER_DIR / output.video_filename
-                if vpath.exists():
-                    files_to_delete.append(vpath)
-                # Also check subdirectory
-                vpath_sub = settings.RENDER_DIR / job.id / output.video_filename
-                if vpath_sub.exists():
-                    files_to_delete.append(vpath_sub)
-            if output.thumbnail_filename:
-                tpath = settings.RENDER_DIR / output.thumbnail_filename
-                if tpath.exists():
-                    files_to_delete.append(tpath)
-                tpath_sub = settings.RENDER_DIR / job.id / output.thumbnail_filename
-                if tpath_sub.exists():
-                    files_to_delete.append(tpath_sub)
+            for stored in (output.video_filename, output.thumbnail_filename):
+                if not stored:
+                    continue
+                for candidate in (
+                    contained_join(settings.RENDER_DIR, stored),
+                    contained_join(settings.RENDER_DIR, job.id, stored),
+                ):
+                    if candidate is not None and candidate.exists():
+                        files_to_delete.append(candidate)
         # ASS file
         ass_path = settings.RENDER_DIR / f"{job.id}.ass"
         if ass_path.exists():
