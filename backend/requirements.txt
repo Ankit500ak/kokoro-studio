@@ -1,18 +1,21 @@
+# Upper bounds added 2026-12-05 (issue #4): each bound admits the
+# newest version verified working with this codebase, so a fresh
+# install a month from now cannot silently jump a major version.
 fastapi==0.115.0
 uvicorn==0.30.0
-kokoro>=0.9.4
+kokoro>=0.9.4,<1.0.0
 soundfile==0.12.1
-torch>=2.0.0
+torch>=2.0.0,<3.0.0
 pydantic==2.9.0
-pydantic-settings>=2.0.0
+pydantic-settings>=2.0.0,<3.0.0
 python-multipart==0.0.9
-slowapi>=0.1.8
-sqlalchemy>=2.0.0
-aiosqlite>=0.19.0
-httpx>=0.27.0
-Pillow>=10.0.0
-cryptography>=42.0.0
-python-dotenv>=1.0.0
-numpy>=1.24.0
-aiohttp>=3.9.0
-python-telegram-bot>=22.0
+slowapi>=0.1.8,<0.2.0
+sqlalchemy>=2.0.0,<3.0.0
+aiosqlite>=0.19.0,<1.0.0
+httpx>=0.27.0,<1.0.0
+Pillow>=10.0.0,<14.0.0
+cryptography>=42.0.0,<52.0.0
+python-dotenv>=1.0.0,<2.0.0
+numpy>=1.24.0,<3.0.0
+aiohttp>=3.9.0,<4.0.0
+python-telegram-bot>=22.0,<23.0
