@@ -296,7 +296,7 @@ async def update_video_asset(asset_id: str, req: VideoAssetUpdate, db: Session =
     except Exception as e:
         db.rollback()
         log.exception("Failed to update video asset")
-        raise HTTPException(status_code=500, detail=f"Update failed: {e}")
+        raise HTTPException(status_code=500, detail="Update failed")
 
 
 @router.delete("/{asset_id}")
@@ -311,7 +311,7 @@ async def delete_video_asset(asset_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         log.exception("Failed to delete video asset from DB")
-        raise HTTPException(status_code=500, detail=f"Delete failed: {e}")
+        raise HTTPException(status_code=500, detail="Delete failed")
 
     filepath = settings.MEDIA_DIR / asset.filename
     if filepath.exists():

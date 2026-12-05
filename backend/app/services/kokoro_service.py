@@ -1711,7 +1711,13 @@ class KokoroService:
         return 'a'
 
     def is_healthy(self) -> dict:
-        self._ensure_pipelines()
+        """Report pipeline state WITHOUT loading anything.
+
+        Health/readiness probes call this on an orchestrator's schedule.
+        Loading here made the first probe download ~330 MB of weights and
+        block for minutes (measured 14.5 s with weights cached, ~3.5 min
+        cold). Synthesis entry points load lazily via get_pipeline().
+        """
         return {
             "kokoro": len(self.pipelines) > 0,
             "pipelines_loaded": list(self.pipelines.keys()),

@@ -246,9 +246,9 @@ async def start_pipeline(req: StartPipelineRequest):
         )
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
-    except Exception as e:
-        log.error(f"[StoryForge] Pipeline start failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Pipeline start failed")
+        raise HTTPException(status_code=500, detail="Pipeline start failed")
 
 
 @router.get("/session/{session_id}", response_model=FullResultResponse)
@@ -273,9 +273,9 @@ async def select_hook(req: SelectHookRequest):
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        log.error(f"[StoryForge] Hook selection failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Hook selection failed")
+        raise HTTPException(status_code=500, detail="Hook selection failed")
 
 
 @router.post("/generate-draft/{session_id}", response_model=StageResponse)
@@ -294,9 +294,9 @@ async def generate_draft(session_id: str):
             status_code=404 if "session not found" in str(e).lower() else 409,
             detail=str(e),
         )
-    except Exception as e:
-        log.error(f"[StoryForge] Draft generation failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Draft generation failed")
+        raise HTTPException(status_code=500, detail="Draft generation failed")
 
 
 @router.post("/retention-pass/{session_id}", response_model=StageResponse)
@@ -315,9 +315,9 @@ async def retention_pass(session_id: str):
             status_code=404 if "session not found" in str(e).lower() else 409,
             detail=str(e),
         )
-    except Exception as e:
-        log.error(f"[StoryForge] Retention pass failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Retention pass failed")
+        raise HTTPException(status_code=500, detail="Retention pass failed")
 
 
 @router.post("/quality-score/{session_id}", response_model=StageResponse)
@@ -336,9 +336,9 @@ async def quality_score(session_id: str):
             status_code=404 if "session not found" in str(e).lower() else 409,
             detail=str(e),
         )
-    except Exception as e:
-        log.error(f"[StoryForge] Quality scoring failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Quality scoring failed")
+        raise HTTPException(status_code=500, detail="Quality scoring failed")
 
 
 @router.post("/run-all", response_model=FullResultResponse)
@@ -355,9 +355,9 @@ async def run_full_pipeline(req: StartPipelineRequest):
     except asyncio.TimeoutError:
         log.error("[StoryForge] Full pipeline exceeded %.0f seconds", settings.STORY_PIPELINE_TIMEOUT)
         raise HTTPException(status_code=504, detail="Story generation timed out")
-    except Exception as e:
-        log.error(f"[StoryForge] Full pipeline failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Full pipeline failed")
+        raise HTTPException(status_code=500, detail="Story generation failed")
 
 
 @router.post("/publish-pack/{session_id}", response_model=PublishPackResponse)
@@ -374,9 +374,9 @@ async def regenerate_publish_pack(session_id: str):
         )
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
-    except Exception as e:
-        log.error(f"[StoryForge] Publish pack generation failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.exception("[StoryForge] Publish pack generation failed")
+        raise HTTPException(status_code=500, detail="Publish pack generation failed")
     if not result.publish_pack:
         raise HTTPException(status_code=503, detail="Publish pack generation failed")
     return _pack_to_response(result.publish_pack)

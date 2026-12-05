@@ -1,7 +1,7 @@
 import logging
 import json
 from fastapi import APIRouter, HTTPException, Query, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from ..schemas.tts import TTSRequest, TTSResponse, PreviewRequest, PreviewResponse
@@ -27,11 +27,28 @@ class AnalyzeRequest(BaseModel):
 
 @router.get("/health")
 async def health_check():
+    """Liveness probe: the API process is up.
+
+    Never loads the TTS pipelines (that made the first probe block for
+    minutes); pipeline state is reported passively. Use /readiness to
+    gate traffic on synthesis capability.
+    """
     status = kokoro_service.is_healthy()
     return {
-        "status": "ok" if status["kokoro"] else "degraded",
+        "status": "ok",
         **status
     }
+
+
+@router.get("/readiness")
+async def readiness_check():
+    """Readiness probe: 200 once at least one Kokoro pipeline is loaded
+    (the service can synthesize), 503 until then. Never loads anything -
+    pipelines load lazily on the first synthesis request."""
+    status = kokoro_service.is_healthy()
+    if status["kokoro"]:
+        return {"ready": True, **status}
+    return JSONResponse(status_code=503, content={"ready": False, **status})
 
 
 @router.get("/voices")
@@ -90,7 +107,7 @@ async def analyze_emotions(req: AnalyzeRequest):
         }
     except Exception as e:
         log.exception("Emotion analysis failed")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Emotion analysis failed")
 
 
 @router.post("/tts/preview", response_model=PreviewResponse)
@@ -111,7 +128,7 @@ async def generate_preview(req: PreviewRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         log.exception("Preview generation failed")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Preview generation failed")
 
 
 def split_text_into_chunks(text: str, max_words: int = 800) -> list[str]:
@@ -301,7 +318,7 @@ async def generate_tts(req: TTSRequest, db: Session = Depends(get_db)):
                 os.remove(filepath)
             except OSError:
                 pass
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="TTS generation failed")
 
 
 @router.get("/audio/{filename}")
@@ -409,6 +426,15 @@ STORY LENGTH: The refined story MUST be 400-600 words (approximately 3-4 minutes
 
 OUTPUT: Return ONLY the refined story text. Nothing else."""
 
+# Token budget for the /think completion. The system prompt above demands
+# a 400-600 word refined story; at the codebase's planning rate of
+# 1.5 tokens per word (see Story Forge's unified polish stage) the story
+# alone needs ~900 tokens, and Gemini also spends part of the completion
+# budget on low-effort reasoning. The previous flat cap of 1024 could
+# therefore truncate exactly the output the prompt demands, so the cap
+# matches the 2048 budget the other full-story stages use.
+THINK_MAX_TOKENS = 2048
+
 
 class ThinkRequest(BaseModel):
     text: str = Field(..., min_length=20, max_length=100000, description="Raw story draft to refine")
@@ -434,7 +460,7 @@ async def think_story(req: ThinkRequest):
         system_prompt=THINK_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.85,
-        max_tokens=1024,
+        max_tokens=THINK_MAX_TOKENS,
     )
 
     if not refined:

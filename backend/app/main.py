@@ -63,8 +63,16 @@ async def lifespan(app):
     log.info("Kokoro Studio API started")
     _startup_complete = True
     yield
+    # Graceful shutdown: stop the upload queue, await its task so an
+    # in-flight upload is not killed mid-write, and close the Gemini
+    # client's HTTP pool instead of leaking it on process exit.
     uploader.stop_processing()
     task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    from .services.gemini_client import gemini_client
+
+    await gemini_client.close()
+    log.info("Kokoro Studio API stopped")
 
 
 app = FastAPI(
@@ -75,16 +83,16 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# Production-ready CORS configuration
-# In production, restrict allow_origins to specific domains
-# Development uses "*" for flexibility.
+# CORS configuration: origins come from CORS_ORIGINS (comma-separated).
+# The default allows only the local Vite dev origin; production must list
+# its explicit origins (APP_ENV=production refuses the wildcard).
 # The spec forbids Allow-Credentials with a wildcard origin, and this API does
 # not authenticate via cookies (OAuth tokens live server-side), so credentials
 # are only enabled when explicit origins are configured.
-_allow_credentials = "*" not in settings.CORS_ORIGINS
+_allow_credentials = "*" not in settings.cors_origins_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=settings.cors_origins_list,
     allow_credentials=_allow_credentials,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=[

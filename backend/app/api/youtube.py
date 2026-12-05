@@ -89,7 +89,8 @@ async def auth_callback(code: str = "", state: str = "", db: Session = Depends(g
             redirect_uri=settings.YOUTUBE_REDIRECT_URI,
         )
     except YouTubeAuthError as e:
-        raise HTTPException(status_code=400, detail=f"Token exchange failed: {e}")
+        log.error(f"[YT] Token exchange failed: {e}")
+        raise HTTPException(status_code=400, detail="Token exchange failed")
 
     expiry = datetime.now(timezone.utc) + timedelta(
         seconds=token_data.get("expires_in", 3600)
@@ -540,7 +541,7 @@ async def direct_upload_video(
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(video.file, buffer)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save video file: {e}")
+        raise HTTPException(status_code=500, detail="Failed to save video file")
 
     file_size = os.path.getsize(temp_path)
     if file_size > 128 * 1024 * 1024:
@@ -734,7 +735,7 @@ async def list_playlists(db: Session = Depends(get_db)):
     except Exception as e:
         log.error(f"[YT] Failed to list playlists: {e}")
         raise HTTPException(
-            status_code=502, detail=f"YouTube API error: {e}"
+            status_code=502, detail="YouTube API error"
         )
     return [
         {

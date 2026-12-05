@@ -144,12 +144,57 @@ Then open **http://localhost:5174**.
 
 ---
 
+## Running in production
+
+The same backend serves production; two settings change its posture:
+
+```ini
+# backend/.env
+APP_ENV=production
+ENCRYPTION_KEY=<a real Fernet key - see .env.example>
+CORS_ORIGINS=https://your-frontend.example.com
+GEMINI_API_KEY=<only needed for Story Forge / metadata / /think>
+```
+
+- **`APP_ENV=production` fails fast.** Startup refuses to proceed without
+  `ENCRYPTION_KEY` (stored YouTube tokens would otherwise use an ephemeral
+  key and die at the first restart) or with `*` in `CORS_ORIGINS`, and the
+  error message names exactly what is missing. Development keeps the
+  forgiving defaults (local Vite origin only).
+- **Health vs readiness.** `GET /api/health` is a liveness probe: it answers
+  immediately and never loads the TTS model. `GET /api/readiness` returns
+  200 once a Kokoro pipeline is loaded (the service can synthesize) and
+  503 until then — pipelines load lazily on the first synthesis request,
+  so gate traffic on readiness, not health.
+- **Without a Gemini key** the studio still works — TTS, media, renders
+  and templates are fully local; only the AI stages report that the key
+  is not configured.
+
+Manual run (any OS, no `.bat` files):
+
+```sh
+cd backend
+python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install --index-url https://download.pytorch.org/whl/cpu torch  # CPU wheel first
+pip install -r requirements.txt
+cp .env.example .env                            # then edit it
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Serve the frontend build (`npm run build` in `frontend/`) from any static
+host and point `CORS_ORIGINS` at its origin, or keep the Vite dev server
+(`http://localhost:5174`, the default allowed origin) for local use.
+
+---
+
 ## Configuration
 
 `backend/.env` is the only file you edit. Copy it from `backend/.env.example`.
 
 | Key | Required for | Notes |
 |---|---|---|
+| `APP_ENV` | Production hardening | `production` turns on fail-fast startup checks (see *Running in production*) |
+| `CORS_ORIGINS` | Browser access from other origins | Comma-separated; default is the local Vite UI only |
 | `GEMINI_API_KEY` | All AI generation (Story Forge, metadata, /think) | Get one at <https://aistudio.google.com/apikey> |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram auto-pilot | @BotFather / @userinfobot |
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube upload | Google Cloud Console, YouTube Data API v3 |
@@ -206,7 +251,8 @@ Base URL `http://localhost:8000` · interactive docs at `/api/docs`
 | Group | Prefix | Endpoints |
 |---|---|---|
 | TTS | `/api/tts` | `POST /generate`, `POST /preview`, `POST /analyze`, `GET /voices`, `GET /tone-presets`, `GET /tuning/{voice}` |
-| Story Forge | `/api/story_forge` | `POST /start`, `POST /generate-draft/{id}`, `POST /retention-pass/{id}`, `POST /quality-score/{id}`, `POST /run-all` |
+| Health | `/api` | `GET /health` (liveness), `GET /readiness` (TTS pipeline loaded) |
+| Story Forge | `/api/forge` | `POST /start`, `POST /generate-draft/{id}`, `POST /retention-pass/{id}`, `POST /quality-score/{id}`, `POST /run-all` |
 | Media | `/api/media` | `GET /`, `GET /folders`, `POST /upload`, `POST /scan`, `GET /{id}/thumbnail` |
 | Renders | `/api/renders` | `POST /`, `GET /{job}`, `GET /{job}/file`, `POST /{job}/retry` |
 | Templates | `/api/templates` | CRUD + `GET /defaults` |

@@ -1,3 +1,6 @@
+import json
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from pathlib import Path
 from typing import List
@@ -5,11 +8,19 @@ from typing import List
 
 class Settings(BaseSettings):
     # Resolve the backend .env from this file, so startup works from any cwd.
+    # extra="ignore": the same .env is shared with telegram_bot.py, whose
+    # variables (BACKEND_URL, HORROR_VOICE_*, DEFAULT_VIDEO_FOLDERS) are
+    # not Settings fields - forbidding extras would crash startup on the
+    # documented copy-.env.example setup.
     model_config = {
         "env_file": Path(__file__).resolve().parents[2] / ".env",
         "env_file_encoding": "utf-8",
+        "extra": "ignore",
     }
 
+    # development | test | production. Production turns on the fail-fast
+    # configuration checks in _validate_environment below.
+    APP_ENV: str = "development"
     APP_NAME: str = "Kokoro Studio"
     APP_VERSION: str = "1.0.0"
     HOST: str = "0.0.0.0"
@@ -71,7 +82,53 @@ class Settings(BaseSettings):
     UPLOAD_TAGS: str = ""  # comma-separated extra tags merged into every auto-upload
     UPLOAD_NOTIFY_TELEGRAM: bool = True
 
-    CORS_ORIGINS: List[str] = ["*"]
+    # Comma-separated origins (a JSON array string is also accepted).
+    # Kept as a raw string on purpose: a List[str] field makes
+    # pydantic-settings demand JSON in .env and the app crashes at
+    # startup when an operator writes the documented comma form.
+    # Use cors_origins_list everywhere the parsed value is needed.
+    CORS_ORIGINS: str = "http://localhost:5174,http://127.0.0.1:5174"
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        raw = (self.CORS_ORIGINS or "").strip()
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = []
+            if isinstance(parsed, list):
+                return [str(o).strip() for o in parsed if str(o).strip()]
+        return [o.strip() for o in raw.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _validate_environment(self):
+        env = self.APP_ENV.strip().lower()
+        if env not in ("development", "test", "production"):
+            raise ValueError(
+                "APP_ENV must be one of: development, test, production "
+                f"(got {self.APP_ENV!r})"
+            )
+        self.APP_ENV = env
+        if env == "production":
+            problems = []
+            if not self.ENCRYPTION_KEY:
+                problems.append(
+                    "ENCRYPTION_KEY is not set - stored YouTube tokens would "
+                    "be encrypted with an ephemeral key and become "
+                    "undecryptable after a restart"
+                )
+            if "*" in self.cors_origins_list:
+                problems.append(
+                    "CORS_ORIGINS contains '*' - list the explicit frontend "
+                    "origins for production"
+                )
+            if problems:
+                raise ValueError(
+                    "Invalid production configuration:\n- "
+                    + "\n- ".join(problems)
+                )
+        return self
 
     # Encryption key for sensitive data (YouTube tokens) - Fernet format
     ENCRYPTION_KEY: str = ""

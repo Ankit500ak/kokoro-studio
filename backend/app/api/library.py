@@ -112,7 +112,7 @@ async def delete_audio(audio_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         log.exception("Failed to delete audio from DB")
-        raise HTTPException(status_code=500, detail=f"Delete failed: {e}")
+        raise HTTPException(status_code=500, detail="Delete failed")
 
     # File cleanup after successful DB commit
     if filepath.exists():

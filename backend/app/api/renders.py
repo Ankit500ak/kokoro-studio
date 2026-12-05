@@ -71,7 +71,7 @@ async def create_render_job(req: RenderJobCreate, background_tasks: BackgroundTa
     except Exception as e:
         db.rollback()
         log.exception("Failed to create render job")
-        raise HTTPException(status_code=500, detail=f"Failed to create job: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create job")
 
     background_tasks.add_task(run_render_job, job.id)
 
@@ -166,7 +166,7 @@ async def retry_render_job(job_id: str, background_tasks: BackgroundTasks, db: S
     except Exception as e:
         db.rollback()
         log.exception("Failed to retry render job")
-        raise HTTPException(status_code=500, detail=f"Retry failed: {e}")
+        raise HTTPException(status_code=500, detail="Retry failed")
 
     background_tasks.add_task(run_render_job, job.id)
 
@@ -228,7 +228,7 @@ async def delete_render_job(job_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         log.exception("Failed to delete render job")
-        raise HTTPException(status_code=500, detail=f"Delete failed: {e}")
+        raise HTTPException(status_code=500, detail="Delete failed")
 
     for f in files_to_delete:
         try:
