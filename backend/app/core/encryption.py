@@ -1,19 +1,25 @@
 """Fernet encryption for YouTube OAuth tokens."""
 
+import logging
+
 from cryptography.fernet import Fernet
 
 from ..core.config import settings
+
+log = logging.getLogger(__name__)
 
 
 def get_fernet() -> Fernet:
     """Return a Fernet instance from the configured encryption key."""
     key = settings.ENCRYPTION_KEY
     if not key:
-        # ponytail: generate a key on first use and warn. Production should set ENCRYPTION_KEY.
+        # Generate a key on first use and warn. Production should set
+        # ENCRYPTION_KEY (APP_ENV=production refuses to start without one).
         key = Fernet.generate_key().decode()
         settings.ENCRYPTION_KEY = key
-        print(
-            f"[WARNING] No ENCRYPTION_KEY set. Generated ephemeral key. Tokens will not survive restart."
+        log.warning(
+            "No ENCRYPTION_KEY set. Generated ephemeral key. "
+            "Tokens will not survive restart."
         )
     if isinstance(key, str):
         key = key.encode()
