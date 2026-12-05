@@ -118,15 +118,28 @@ async def upload_video(file: UploadFile = File(...), db: Session = Depends(get_d
     filename = f"{asset_id}{ext}"
     filepath = settings.MEDIA_DIR / filename
 
-    content = None
+    # Stream to disk in chunks with the size cap enforced while writing:
+    # buffering the whole upload in memory first (the old behaviour) let
+    # an oversized file exhaust RAM before the 413 could ever trigger.
+    file_size = 0
     try:
-        content = await file.read()
-        if len(content) > MAX_UPLOAD_SIZE:
-            raise HTTPException(status_code=413, detail="File too large (max 500MB)")
-
         with open(filepath, "wb") as f:
-            f.write(content)
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                file_size += len(chunk)
+                if file_size > MAX_UPLOAD_SIZE:
+                    raise HTTPException(
+                        status_code=413, detail="File too large (max 500MB)"
+                    )
+                f.write(chunk)
     except HTTPException:
+        if filepath.exists():
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
         raise
     except Exception as e:
         log.exception("Failed to save uploaded file")
@@ -186,7 +199,7 @@ async def upload_video(file: UploadFile = File(...), db: Session = Depends(get_d
             height=height,
             fps=fps,
             codec=codec,
-            file_size=len(content) if content else 0,
+            file_size=file_size,
         )
         db.add(asset)
         db.commit()
