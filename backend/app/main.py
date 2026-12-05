@@ -63,8 +63,16 @@ async def lifespan(app):
     log.info("Kokoro Studio API started")
     _startup_complete = True
     yield
+    # Graceful shutdown: stop the upload queue, await its task so an
+    # in-flight upload is not killed mid-write, and close the Gemini
+    # client's HTTP pool instead of leaking it on process exit.
     uploader.stop_processing()
     task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    from .services.gemini_client import gemini_client
+
+    await gemini_client.close()
+    log.info("Kokoro Studio API stopped")
 
 
 app = FastAPI(
