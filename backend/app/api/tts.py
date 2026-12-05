@@ -409,6 +409,15 @@ STORY LENGTH: The refined story MUST be 400-600 words (approximately 3-4 minutes
 
 OUTPUT: Return ONLY the refined story text. Nothing else."""
 
+# Token budget for the /think completion. The system prompt above demands
+# a 400-600 word refined story; at the codebase's planning rate of
+# 1.5 tokens per word (see Story Forge's unified polish stage) the story
+# alone needs ~900 tokens, and Gemini also spends part of the completion
+# budget on low-effort reasoning. The previous flat cap of 1024 could
+# therefore truncate exactly the output the prompt demands, so the cap
+# matches the 2048 budget the other full-story stages use.
+THINK_MAX_TOKENS = 2048
+
 
 class ThinkRequest(BaseModel):
     text: str = Field(..., min_length=20, max_length=100000, description="Raw story draft to refine")
@@ -434,7 +443,7 @@ async def think_story(req: ThinkRequest):
         system_prompt=THINK_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.85,
-        max_tokens=1024,
+        max_tokens=THINK_MAX_TOKENS,
     )
 
     if not refined:
