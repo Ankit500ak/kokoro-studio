@@ -87,7 +87,10 @@ class RenderJob(Base):
 
     project = relationship("Project", back_populates="render_jobs")
     audio = relationship("GeneratedAudio", foreign_keys=[generated_audio_id])
-    output = relationship("RenderOutput", back_populates="render_job", uselist=False)
+    # delete-orphan: render_outputs.render_job_id is NOT NULL, so a job
+    # deleted without its output (e.g. via the Project cascade) failed
+    # with an integrity error and made DELETE /projects/{id} return 500.
+    output = relationship("RenderOutput", back_populates="render_job", uselist=False, cascade="all, delete-orphan", single_parent=True)
 
 
 class RenderOutput(Base):
