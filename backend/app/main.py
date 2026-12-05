@@ -75,16 +75,16 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# Production-ready CORS configuration
-# In production, restrict allow_origins to specific domains
-# Development uses "*" for flexibility.
+# CORS configuration: origins come from CORS_ORIGINS (comma-separated).
+# The default allows only the local Vite dev origin; production must list
+# its explicit origins (APP_ENV=production refuses the wildcard).
 # The spec forbids Allow-Credentials with a wildcard origin, and this API does
 # not authenticate via cookies (OAuth tokens live server-side), so credentials
 # are only enabled when explicit origins are configured.
-_allow_credentials = "*" not in settings.CORS_ORIGINS
+_allow_credentials = "*" not in settings.cors_origins_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=settings.cors_origins_list,
     allow_credentials=_allow_credentials,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=[
